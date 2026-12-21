@@ -35,3 +35,7 @@ __pycache__/
 
 # Raw illustration and video originals (large; web versions live in public/)
 design/illustrations-raw/
+
+# Firebase
+.firebase/
+firebase-debug.log
