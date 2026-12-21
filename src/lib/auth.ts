@@ -187,3 +187,25 @@ export function deleteAccount() {
   localStorage.removeItem(`${STORAGE_PREFIX}-sim-${cur.id}`)
   logOut()
 }
+
+/** Prototype: open the platform straight away on a practice account, no sign-up. */
+export const GUEST_EMAIL = 'guest@ninjapro.local'
+export function startGuest() {
+  const users = readUsers()
+  if (!users[GUEST_EMAIL]) {
+    users[GUEST_EMAIL] = {
+      id: hex(crypto.getRandomValues(new Uint8Array(8)).buffer),
+      name: 'Guest trader',
+      email: GUEST_EMAIL,
+      createdAt: Date.now(),
+      onboarded: true,
+      experience: 'some',
+      startingCash: 50_000,
+      prefs: { confirmOrders: false },
+      salt: '',
+      hash: '',
+    }
+    writeUsers(users)
+  }
+  startSession(GUEST_EMAIL, true)
+}

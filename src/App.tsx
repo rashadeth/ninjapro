@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { authStore, useUser } from './lib/auth'
+import { authStore, startGuest, useUser } from './lib/auth'
 import { BRAND } from './lib/brand'
 import { t, useLang } from './lib/i18n'
 import { startLiveFeed } from './lib/liveFeed'
@@ -39,6 +39,12 @@ const TITLES: Record<string, () => string> = {
   '/app': () => `${BRAND} · ${t('Trading')}`,
 }
 
+/** Prototype: no login wall. Opening the platform signs the visitor into a practice account. */
+function GuestEntry() {
+  useEffect(() => startGuest(), [])
+  return null
+}
+
 /** Redirect without rendering the protected page first. */
 function Redirect({ to }: { to: string }) {
   useEffect(() => navigate(to, { replace: true }), [to])
@@ -67,7 +73,7 @@ export default function App() {
       if (user.onboarded) return <Redirect to="/app" />
       return <Onboarding />
     case '/app':
-      if (!user) return <Redirect to="/login?next=/app" />
+      if (!user) return <GuestEntry />
       if (!user.onboarded) return <Redirect to="/onboarding" />
       return <Terminal />
     default:

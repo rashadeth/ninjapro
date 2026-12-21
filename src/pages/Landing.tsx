@@ -48,7 +48,7 @@ export default function Landing() {
   const user = useUser()
   const [nav, setNav] = useState(false)
   const [cat, setCat] = useState<Category>('Equity Index')
-  const cta = user ? (user.onboarded ? '/app' : '/onboarding') : '/signup'
+  const cta = user && !user.onboarded ? '/onboarding' : '/app'
   const ctaLabel = user ? t('Open platform') : t('Start free on sim')
 
   return (
@@ -68,7 +68,7 @@ export default function Landing() {
             ) : (
               <>
                 <Link to="/login" className="l-login">{t('Log in')}</Link>
-                <Link to="/signup" className="btn-primary sm">{t('Start free')}</Link>
+                <Link to="/app" className="btn-primary sm">{t('Start free')}</Link>
               </>
             )}
           </nav>
@@ -115,15 +115,6 @@ export default function Landing() {
           decoding="async"
         />
       <section className="hero l-wrap">
-        <div className="monitor" aria-hidden="true">
-          <div className="monitor-body">
-            <div className="monitor-screen">
-              <img src="/illustrations/platform-screen.jpg" alt="" width={1800} height={1125} decoding="async" fetchPriority="high" />
-            </div>
-            <div className="monitor-neck" />
-            <div className="monitor-base" />
-          </div>
-        </div>
         <div className="hero-copy">
           <span className="eyebrow">{t('Futures trading platform')}</span>
           <h1>
@@ -138,13 +129,22 @@ export default function Landing() {
             <Link to={cta} className="btn-primary lg">
               {ctaLabel} <ArrowRight size={18} />
             </Link>
-            <a href="#platform" className="btn-secondary lg">{t('See the platform')}</a>
+            <Link to="/app" className="btn-secondary lg">{t('See the platform')}</Link>
           </div>
           <ul className="hero-points">
             <li><Check size={15} /> {t('No card required')}</li>
             <li><Check size={15} /> {t('Real CME contract specs')}</li>
             <li><Check size={15} /> {t('Micros from $50 day margin')}</li>
           </ul>
+        </div>
+        <div className="monitor" aria-hidden="true">
+          <div className="monitor-body">
+            <div className="monitor-screen">
+              <img src="/illustrations/platform-screen.jpg" alt="" width={1800} height={1125} decoding="async" fetchPriority="high" />
+            </div>
+            <div className="monitor-neck" />
+            <div className="monitor-base" />
+          </div>
         </div>
       </section>
       </div>
