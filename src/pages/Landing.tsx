@@ -102,6 +102,18 @@ export default function Landing() {
         </div>
       </div>
 
+      <div className="hero-bleed">
+        <img
+          className="hero-bg"
+          src="/illustrations/hero.jpg"
+          srcSet="/illustrations/hero-sm.jpg 1000w, /illustrations/hero.jpg 1920w"
+          sizes="100vw"
+          alt=""
+          width={1920}
+          height={832}
+          fetchPriority="high"
+          decoding="async"
+        />
       <section className="hero l-wrap">
         <div className="hero-copy">
           <span className="eyebrow">{t('Futures trading platform')}</span>
@@ -125,6 +137,10 @@ export default function Landing() {
             <li><Check size={15} /> {t('Micros from $50 day margin')}</li>
           </ul>
         </div>
+      </section>
+      </div>
+
+      <section className="hero-product l-wrap">
         <div className="hero-visual">
           <div className="hero-card">
             <div className="hero-card-head">

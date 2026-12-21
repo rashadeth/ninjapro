@@ -303,3 +303,27 @@ kbd { display: inline-block; min-width: 22px; margin-right: 8px; padding: 1px 6p
 .cta-art video { aspect-ratio: 16 / 9; }
 .loop-toggle { position: absolute; right: 10%; bottom: 12%; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: #fff; background: rgba(0, 0, 0, 0.6); border: 1px solid var(--field-line); opacity: 0.75; transition: opacity 0.15s; }
 .loop-toggle:hover, .loop-toggle:focus-visible { opacity: 1; }
+
+/* Full-bleed hero scene */
+.hero-bleed { position: relative; isolation: isolate; overflow: hidden; min-height: min(78vh, 720px); display: flex; align-items: center; }
+.hero-bg { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 30% 50%; }
+.hero-bleed::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.78) 30%, rgba(0, 0, 0, 0.25) 55%, rgba(0, 0, 0, 0) 70%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 22%, rgba(0, 0, 0, 0) 70%, #000 100%); }
+.hero-bleed .hero { display: block; width: 100%; padding-top: 96px; padding-bottom: 150px; }
+.hero-bleed .hero-copy { max-width: 600px; }
+.hero-bleed .hero h1 { font-size: 60px; }
+.hero-bleed .hero-copy > p { color: #c3c6cf; }
+.hero-bleed .hero-points { color: #b4b7c1; }
+.hero-product { position: relative; z-index: 1; margin-top: -110px; padding-bottom: 40px; }
+.hero-product .hero-visual { max-width: 880px; margin: 0 auto; }
+@media (max-width: 760px) {
+  .hero-bleed { display: block; min-height: 0; }
+  .hero-bg { position: relative; inset: auto; height: auto; aspect-ratio: 4 / 3; object-position: 60% 50%;
+    -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+  .hero-bleed::before { display: none; }
+  .hero-bleed .hero { margin-top: -64px; padding-top: 0; padding-bottom: 32px; }
+  .hero-bleed .hero h1 { font-size: 38px; }
+  .hero-product { margin-top: 0; }
+}
