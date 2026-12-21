@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { submitOrder } from '../lib/confirm'
+import { openOrderFlow } from '../lib/orderFlow'
 import { fmtChange, fmtPrice, inst, toTick } from '../lib/instruments'
 import { formatUsd } from '../lib/market'
 import { useQuote } from '../lib/prices'
 import { cancelAll, flatten, maxContracts, reverse, unrealized, useSim, type OrderType, type Side } from '../lib/sim'
-import { currentBracket, qtyFor, setQty, ticket, useTicket } from '../lib/ticket'
+import { qtyFor, setQty, ticket, useTicket } from '../lib/ticket'
 import { t as tr } from '../lib/i18n'
 
 type Props = { symbol: string; onDone?: () => void }
@@ -32,17 +32,10 @@ export default function OrderTicket({ symbol, onDone }: Props) {
   const room = maxContracts(symbol)
   const tickUsd = (ticks: number) => formatUsd(ticks * spec.tickValue * qty)
 
-  const submit = async (side: Side) => {
-    const o = await submitOrder({
-      symbol,
-      side,
-      type,
-      qty,
-      price: type === 'market' ? undefined : price,
-      tif: t.tif,
-      bracket: currentBracket(),
-    })
-    if (o) onDone?.()
+  // Buy / Sell open the step-by-step order flow, prefilled from this ticket.
+  const submit = (side: Side) => {
+    onDone?.()
+    openOrderFlow({ symbol, side, type, price: type === 'market' ? undefined : price })
   }
 
   const useMarket = () => q && setPriceText(String(q.last))
