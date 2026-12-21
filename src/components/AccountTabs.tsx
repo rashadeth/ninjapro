@@ -1,3 +1,4 @@
+import { openDeposit } from '../lib/depositFlow'
 import { useState } from 'react'
 import { fmtPrice, inst } from '../lib/instruments'
 import { formatUsd } from '../lib/market'
@@ -62,6 +63,9 @@ export default function AccountTabs({ onSelect, onOpenSettings }: { onSelect: (s
               </label>
               <button className="ghost" disabled={!working.length} onClick={() => cancelAll()}>{t('Cancel all')}</button>
             </>
+          )}
+          {tab === 'account' && (
+            <button className="btn-primary sm" onClick={openDeposit}>{t('Deposit funds')}</button>
           )}
           {tab === 'positions' && (
             <button className="ghost danger" disabled={!positions.length && !working.length} onClick={() => flattenAll()}>

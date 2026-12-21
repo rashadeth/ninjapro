@@ -509,3 +509,10 @@ export function resetAccount(startingCash?: number) {
 
 export const useSim = () => useStore(sim, (s) => s)
 export const useToasts = () => useStore(toasts, (t) => t)
+
+/** Add money to the sim account. Counts as funding, not profit, so P&L is unchanged. */
+export function deposit(amount: number) {
+  const a = Math.round(amount * 100) / 100
+  if (!(a > 0)) return
+  sim.set((s) => ({ ...s, cash: s.cash + a, startingCash: s.startingCash + a }))
+}

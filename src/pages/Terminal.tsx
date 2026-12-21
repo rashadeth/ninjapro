@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from 'react'
 import AccountTabs from '../components/AccountTabs'
 import { ConfirmOrderDialog, HelpDialog, SettingsDialog } from '../components/Dialogs'
 import DomLadder from '../components/DomLadder'
+import DepositFlow from '../components/DepositFlow'
 import OrderFlow from '../components/OrderFlow'
 import OrderTicket from '../components/OrderTicket'
 import PriceChart from '../components/PriceChart'
@@ -210,6 +211,7 @@ export default function Terminal() {
       {help && <HelpDialog onClose={() => setHelp(false)} />}
       <ConfirmOrderDialog />
       <OrderFlow />
+      <DepositFlow />
       <Toasts />
     </div>
   )

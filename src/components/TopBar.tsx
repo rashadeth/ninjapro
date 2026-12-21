@@ -1,6 +1,7 @@
 import {
   DownSmallRegular as ChevronDown,
   QuestionRegular as CircleHelp,
+  AddCircleRegular as AddIcon,
   ExitRegular as LogOut,
   Refresh2Regular as RotateCcw,
   Settings3Regular as Settings,
@@ -18,6 +19,7 @@ import { useFeedStatus, useQuotes } from '../lib/prices'
 import { navigate } from '../lib/router'
 import { accountSummary, unloadAccount, useSim } from '../lib/sim'
 import Logo from './Logo'
+import { openDeposit } from '../lib/depositFlow'
 
 type Props = { onSettings: (tab?: 'profile' | 'risk' | 'account') => void; onHelp: () => void }
 
@@ -56,6 +58,9 @@ export default function TopBar({ onSettings, onHelp }: Props) {
         <span className="sim-badge">{t('Sim')}</span>
         Sim101
       </div>
+      <button className="deposit-btn hide-sm" onClick={openDeposit}>
+        <AddIcon size={15} /> {t('Deposit')}
+      </button>
 
       <div className="kpis">
         <div className="kpi">
@@ -121,6 +126,9 @@ export default function TopBar({ onSettings, onHelp }: Props) {
                 <span>{user?.email}</span>
               </div>
             </div>
+            <button role="menuitem" onClick={() => (setOpen(false), openDeposit())}>
+              <AddIcon size={15} /> {t('Deposit funds')}
+            </button>
             <button role="menuitem" onClick={() => (setOpen(false), onSettings('profile'))}>
               <Settings size={15} /> {t('Settings')}
             </button>
