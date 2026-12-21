@@ -1,15 +1,18 @@
-// A short decorative loop that plays on its own, with a pause button (WCAG 2.2.2) and a
-// still picture instead for people who have asked their device for reduced motion.
+// A short decorative loop. It plays only while on screen, has a pause button (WCAG 2.2.2),
+// and shows the still picture instead for people who have asked for reduced motion.
 import { PauseRegular as Pause, PlayRegular as Play } from '@mingcute/react/core-regular'
 import { useEffect, useRef, useState } from 'react'
 import { t } from '../lib/i18n'
 
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export default function LoopVideo({ src, poster, still, className }: { src: string; poster: string; still: string; className?: string }) {
+type Props = { src: string; poster: string; still: string; className?: string; width: number; height: number }
+
+export default function LoopVideo({ src, poster, still, className, width, height }: Props) {
   const ref = useRef<HTMLVideoElement>(null)
+  const userPaused = useRef(false)
   const [reduced, setReduced] = useState(reduceMotion)
-  const [playing, setPlaying] = useState(true)
+  const [playing, setPlaying] = useState(false)
 
   useEffect(() => {
     if (typeof matchMedia !== 'function') return
@@ -19,13 +22,33 @@ export default function LoopVideo({ src, poster, still, className }: { src: stri
     return () => mq.removeEventListener('change', on)
   }, [])
 
-  if (reduced) return <img className={className} src={still} alt="" loading="lazy" decoding="async" />
+  // Play while visible, pause when scrolled away (saves battery and data).
+  useEffect(() => {
+    const v = ref.current
+    if (!v || typeof IntersectionObserver !== 'function') return
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting && !userPaused.current) void v.play().catch(() => {})
+        else if (!e.isIntersecting) v.pause()
+      },
+      { threshold: 0.25 },
+    )
+    io.observe(v)
+    return () => io.disconnect()
+  }, [reduced])
+
+  if (reduced) return <img className={className} src={still} alt="" width={width} height={height} loading="lazy" decoding="async" />
 
   const toggle = () => {
     const v = ref.current
     if (!v) return
-    if (v.paused) void v.play()
-    else v.pause()
+    if (v.paused) {
+      userPaused.current = false
+      void v.play()
+    } else {
+      userPaused.current = true
+      v.pause()
+    }
   }
 
   return (
@@ -34,7 +57,8 @@ export default function LoopVideo({ src, poster, still, className }: { src: stri
         ref={ref}
         src={src}
         poster={poster}
-        autoPlay
+        width={width}
+        height={height}
         muted
         loop
         playsInline

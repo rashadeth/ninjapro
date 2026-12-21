@@ -52,7 +52,10 @@
 .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .feature { padding: 0 24px 24px; border: 1px solid var(--line); border-radius: 12px; background: #000; overflow: hidden; transition: border-color 0.2s, transform 0.2s; }
 .feature:hover { border-color: var(--line-2); transform: translateY(-2px); }
-.feature-art { display: block; width: calc(100% + 48px); height: auto; aspect-ratio: 4 / 3; object-fit: cover; margin: 0 -24px 4px; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); transition: transform 0.4s; }
+.feature-art { display: block; width: calc(100% + 48px); height: auto; aspect-ratio: 4 / 3; object-fit: cover; margin: 0 -24px 4px; transition: transform 0.4s; }
+img.feature-art, .feature-art video { -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.feature-art video { aspect-ratio: 4 / 3; }
+.feature-art .loop-toggle { top: 12px; right: 36px; bottom: auto; }
 .feature:hover .feature-art { transform: scale(1.03); }
 .feature svg { color: var(--accent); }
 .feature h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 17px; color: #fff; }
@@ -90,7 +93,10 @@
 .faq p { margin: 0 0 18px; color: #a9aebd; line-height: 1.65; }
 
 .cta-band { margin-top: 80px; padding: 64px 0; background: linear-gradient(135deg, rgba(200, 243, 29, 0.14), rgba(200, 243, 29, 0.03)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); text-align: center; }
-.markets-art { display: block; width: 100%; max-width: 620px; height: auto; margin: 20px auto 0; mix-blend-mode: lighten; -webkit-mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, #000 70%, transparent 100%); mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, #000 70%, transparent 100%); }
+.markets-art { display: block; width: 100%; max-width: 620px; height: auto; margin: 20px auto 0; }
+img.markets-art, .markets-art video { mix-blend-mode: lighten; -webkit-mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, #000 70%, transparent 100%); mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, #000 70%, transparent 100%); }
+.markets-art video { aspect-ratio: 1400 / 905; }
+.markets-art .loop-toggle { right: 14%; bottom: 14%; }
 .cta-inner { display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: 24px; text-align: left; }
 .cta-art { width: 100%; height: auto; }
 img.cta-art, .cta-art video { mix-blend-mode: lighten; -webkit-mask-image: radial-gradient(ellipse 62% 62% at 50% 50%, #000 50%, transparent 100%); mask-image: radial-gradient(ellipse 62% 62% at 50% 50%, #000 50%, transparent 100%); }
@@ -293,6 +299,7 @@ kbd { display: inline-block; min-width: 22px; margin-right: 8px; padding: 1px 6p
 
 /* Looping video in the closing banner */
 .loop-video { position: relative; }
-.loop-video video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+.loop-video video { display: block; width: 100%; height: auto; object-fit: cover; filter: brightness(0.9) contrast(1.18); }
+.cta-art video { aspect-ratio: 16 / 9; }
 .loop-toggle { position: absolute; right: 10%; bottom: 12%; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: #fff; background: rgba(0, 0, 0, 0.6); border: 1px solid var(--field-line); opacity: 0.75; transition: opacity 0.15s; }
 .loop-toggle:hover, .loop-toggle:focus-visible { opacity: 1; }

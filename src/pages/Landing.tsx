@@ -28,10 +28,10 @@ import { Link } from '../lib/router'
 const FEATURES = [
   { icon: ChartCandlestick, img: '/illustrations/chart.jpg', title: 'Chart trading', text: 'Right-click any price to place a limit or stop. Drag order lines to move them. Seven timeframes and the indicators futures traders actually use.' },
   { icon: Layers, img: '/illustrations/dom.jpg', title: 'DOM price ladder', text: 'One row per tick with live bid/ask depth. Click to buy or sell at a price, click again to cancel. Static ladder that only re-centres when you need it.' },
-  { icon: Target, img: '/illustrations/brackets.jpg', title: 'ATM brackets', text: 'Every entry can carry a profit target and stop loss in ticks, linked as OCO. Add a trailing stop or automatic breakeven.' },
-  { icon: ShieldCheck, img: '/illustrations/risk.jpg', title: 'Risk controls', text: 'Day-trading margin per contract, a daily loss limit that flattens and locks the account, and optional order confirmation.' },
-  { icon: Zap, img: '/illustrations/speed.jpg', title: 'Fast execution', text: 'Market orders fill at the ask or bid, limits at your price or better. Hotkeys for buy, sell, flatten and cancel.' },
-  { icon: Smartphone, img: '/illustrations/devices.jpg', title: 'Desktop and mobile', text: 'The full platform in your browser, and a phone layout with chart, DOM, positions and a one-thumb order ticket.' },
+  { icon: Target, img: '/illustrations/brackets.jpg', video: 'brackets', title: 'ATM brackets', text: 'Every entry can carry a profit target and stop loss in ticks, linked as OCO. Add a trailing stop or automatic breakeven.' },
+  { icon: ShieldCheck, img: '/illustrations/risk.jpg', video: 'risk', title: 'Risk controls', text: 'Day-trading margin per contract, a daily loss limit that flattens and locks the account, and optional order confirmation.' },
+  { icon: Zap, img: '/illustrations/speed.jpg', video: 'speed', title: 'Fast execution', text: 'Market orders fill at the ask or bid, limits at your price or better. Hotkeys for buy, sell, flatten and cancel.' },
+  { icon: Smartphone, img: '/illustrations/devices.jpg', video: 'devices', title: 'Desktop and mobile', text: 'The full platform in your browser, and a phone layout with chart, DOM, positions and a one-thumb order ticket.' },
 ]
 
 const FAQ = [
@@ -164,7 +164,11 @@ export default function Landing() {
         <div className="features">
           {FEATURES.map((f) => (
             <div key={f.title} className="feature">
-              <img className="feature-art" src={f.img} alt="" width={960} height={720} loading="lazy" decoding="async" />
+              {'video' in f && f.video ? (
+                <LoopVideo className="feature-art" src={`/illustrations/${f.video}-loop.mp4`} poster={`/illustrations/${f.video}-poster.jpg`} still={f.img} width={960} height={720} />
+              ) : (
+                <img className="feature-art" src={f.img} alt="" width={960} height={720} loading="lazy" decoding="async" />
+              )}
               <h3><f.icon size={18} /> {t(f.title)}</h3>
               <p>{t(f.text)}</p>
             </div>
@@ -177,7 +181,7 @@ export default function Landing() {
           <span className="eyebrow">{t('Markets')}</span>
           <h2>{t('Trade the contracts that move the world')}</h2>
           <p>{t('Equity index, energy, metals, rates, currencies, grains, livestock and crypto, with exchange tick sizes and tick values.')}</p>
-          <img className="markets-art" src="/illustrations/markets.jpg" alt="" width={1400} height={905} loading="lazy" decoding="async" />
+          <LoopVideo className="markets-art" src="/illustrations/markets-loop.mp4" poster="/illustrations/markets-poster.jpg" still="/illustrations/markets.jpg" width={1400} height={905} />
         </div>
         <div className="spec-cats" role="tablist" aria-label={t('Markets')}>
           {CATEGORIES.map((c) => (
@@ -306,7 +310,7 @@ export default function Landing() {
 
       <section className="cta-band">
         <div className="l-wrap cta-inner">
-          <LoopVideo className="cta-art" src="/illustrations/launch-loop.mp4" poster="/illustrations/launch-poster.jpg" still="/illustrations/launch.jpg" />
+          <LoopVideo className="cta-art" src="/illustrations/launch-loop.mp4" poster="/illustrations/launch-poster.jpg" still="/illustrations/launch.jpg" width={1600} height={900} />
           <div>
           <h2>{t('Your first futures trade is two minutes away.')}</h2>
           <Link to={cta} className="btn-primary lg">
