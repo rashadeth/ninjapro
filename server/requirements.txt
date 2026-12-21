@@ -1,0 +1,2 @@
+databento>=0.60
+aiohttp>=3.10

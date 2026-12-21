@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>NinjaPro logo options</title>
+<style>
+  body { margin: 0; padding: 24px; background: #0d0f14; color: #c9ccd6; font: 14px/1.5 'Manrope', system-ui, sans-serif; }
+  h1 { font-weight: 500; color: #fff; margin: 0 0 6px; }
+  p.sub { color: #7d8294; margin: 0 0 32px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 20px; }
+  .card { border: 1px solid #2a2f3d; border-radius: 14px; padding: 24px; background: #12151c; }
+  .card h2 { margin: 0 0 4px; font-weight: 500; color: #fff; font-size: 17px; }
+  .card p { margin: 0 0 20px; color: #7d8294; }
+  .row { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+  .light { flex-wrap: wrap; background: #f4f5f7; border-radius: 10px; padding: 14px; display: flex; gap: 16px; align-items: center; }
+  .lockup { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 500; color: #fff; letter-spacing: -0.01em; }
+  .light .lockup { color: #0d0f14; }
+  .tab { display: flex; align-items: center; gap: 6px; background: #1e222d; border-radius: 8px 8px 0 0; padding: 7px 12px; font-size: 12px; color: #c9ccd6; }
+</style>
+</head>
+<body>
+<h1>NinjaPro logo options</h1>
+<p class="sub">Each mark shown at 96px, 32px (app header) and 16px (browser tab), on dark and light.</p>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <!-- A · Pinwheel star: four curved blades spinning, one motion -->
+    <symbol id="a" viewBox="0 0 32 32">
+      <rect width="32" height="32" rx="8" fill="#f0a030" />
+      <g fill="#0d0f14">
+        <path id="blade" d="M12.6 15.6 L14.6 3.4 C17.6 7.6 20.6 10.6 25 11.6 L17 17 Z" />
+        <use href="#blade" transform="rotate(90 16 16)" />
+        <use href="#blade" transform="rotate(180 16 16)" />
+        <use href="#blade" transform="rotate(270 16 16)" />
+      </g>
+      <circle cx="16" cy="16" r="2.1" fill="#f0a030" />
+    </symbol>
+
+    <!-- B · Kunai arrow: a throwing knife pointing up and to the right, like a rising price -->
+    <symbol id="b" viewBox="0 0 32 32">
+      <rect width="32" height="32" rx="8" fill="#0d0f14" />
+      <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="7.25" fill="none" stroke="#2a2f3d" stroke-width="1.5" />
+      <g transform="rotate(45 16 16)">
+        <path d="M16 3.5 L20.2 13.5 L16 18.5 L11.8 13.5 Z" fill="#f0a030" />
+        <rect x="14.9" y="18.5" width="2.2" height="5.6" rx="0.6" fill="#f0a030" />
+        <circle cx="16" cy="26.6" r="2.3" fill="none" stroke="#f0a030" stroke-width="1.7" />
+      </g>
+    </symbol>
+
+    <!-- C · Candle N: two candlesticks joined by a blade cut form the N -->
+    <symbol id="c" viewBox="0 0 32 32">
+      <rect width="32" height="32" rx="8" fill="#f0a030" />
+      <g fill="#0d0f14">
+        <rect x="8.4" y="6" width="1.4" height="20" rx="0.7" />
+        <rect x="6.6" y="10" width="5" height="13" rx="1.2" />
+        <rect x="22.2" y="6" width="1.4" height="20" rx="0.7" />
+        <rect x="20.4" y="8.5" width="5" height="13" rx="1.2" />
+        <path d="M11.6 10 L14.6 10 L20.4 21.5 L17.4 21.5 Z" />
+      </g>
+    </symbol>
+
+    <!-- D · Star chart: the throwing star with a rising price line cut through it -->
+    <symbol id="d" viewBox="0 0 32 32">
+      <rect width="32" height="32" rx="8" fill="#f0a030" />
+      <path d="M16 4.5 L19.2 12.8 L27.5 16 L19.2 19.2 L16 27.5 L12.8 19.2 L4.5 16 L12.8 12.8 Z" fill="#0d0f14" />
+      <polyline points="6,22 12,17 16,19 25.5,9.5" fill="none" stroke="#f0a030" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+      <polyline points="21,9.5 25.5,9.5 25.5,14" fill="none" stroke="#f0a030" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+  </defs>
+</svg>
+
+<div class="grid" id="grid"></div>
+
+<script>
+  const opts = [
+    ['a', 'A · Pinwheel star', 'The throwing star redrawn with curved blades so it looks like it is spinning. Clean, ownable, reads at 16px.'],
+    ['b', 'B · Kunai arrow', 'A kunai (ninja throwing knife) angled up-right like a rising market. Dark tile, orange blade.'],
+    ['c', 'C · Candle N', 'An N built from two candlesticks and a blade cut. Says "trading" first, "ninja" second.'],
+    ['d', 'D · Star chart', 'Today\'s star with a rising price line slashed through it. Most literal, busiest at small sizes.'],
+  ]
+  const use = (id, s) => `<svg width="${s}" height="${s}"><use href="#${id}"/></svg>`
+  document.getElementById('grid').innerHTML = opts.map(([id, name, note]) => `
+    <div class="card">
+      <h2>${name}</h2><p>${note}</p>
+      <div class="row">
+        ${use(id, 96)} ${use(id, 32)} ${use(id, 16)}
+        <div class="lockup">${use(id, 28)} NinjaPro</div>
+        <div class="tab">${use(id, 16)} NinjaPro · Trade</div>
+      </div>
+      <div class="row" style="margin-top:16px">
+        <div class="light">${use(id, 32)} ${use(id, 16)} <div class="lockup">${use(id, 28)} NinjaPro</div></div>
+      </div>
+    </div>`).join('')
+</script>
+</body>
+</html>
