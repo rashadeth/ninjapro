@@ -105,16 +105,25 @@ export default function Landing() {
       <div className="hero-bleed">
         <img
           className="hero-bg"
-          src="/illustrations/hero.jpg"
-          srcSet="/illustrations/hero-sm.jpg 1000w, /illustrations/hero.jpg 1920w"
+          src="/illustrations/sky.jpg"
+          srcSet="/illustrations/sky-sm.jpg 1000w, /illustrations/sky.jpg 1920w"
           sizes="100vw"
           alt=""
           width={1920}
-          height={832}
+          height={1088}
           fetchPriority="high"
           decoding="async"
         />
       <section className="hero l-wrap">
+        <div className="monitor" aria-hidden="true">
+          <div className="monitor-body">
+            <div className="monitor-screen">
+              <img src="/illustrations/platform-screen.jpg" alt="" width={1800} height={1125} decoding="async" fetchPriority="high" />
+            </div>
+            <div className="monitor-neck" />
+            <div className="monitor-base" />
+          </div>
+        </div>
         <div className="hero-copy">
           <span className="eyebrow">{t('Futures trading platform')}</span>
           <h1>
