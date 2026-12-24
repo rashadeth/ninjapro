@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { authStore, useAuthReady, useUser } from './lib/auth'
+import { authStore, isGuest, startGuest, useAuthReady, useUser } from './lib/auth'
 import { BRAND } from './lib/brand'
 import { t, useLang } from './lib/i18n'
 import { startLiveFeed } from './lib/liveFeed'
@@ -22,7 +22,7 @@ function syncAccount() {
   const id = u?.onboarded ? u.id : null
   if (id === loadedFor) return
   loadedFor = id
-  if (u && id) loadAccount(u.id, u.startingCash)
+  if (u && id) loadAccount(u.id, u.startingCash, isGuest(u))
   else unloadAccount()
 }
 syncAccount()
@@ -44,6 +44,12 @@ const TITLES: Record<string, () => string> = {
 const nextPath = () => {
   const next = queryParam('next')
   return next?.startsWith('/') && !next.startsWith('//') ? next : '/app'
+}
+
+/** Prototype: no login wall. Opening the platform signs the visitor into a practice account. */
+function GuestEntry() {
+  useEffect(() => startGuest(), [])
+  return null
 }
 
 /** Redirect without rendering the protected page first. */
@@ -73,14 +79,15 @@ export default function App() {
     case '/login':
     case '/signup':
     case '/forgot':
-      if (user) return <Redirect to={user.onboarded ? nextPath() : '/onboarding'} />
+      // A guest can still sign up or log in; doing so replaces the guest with a real account.
+      if (user && !isGuest(user)) return <Redirect to={user.onboarded ? nextPath() : '/onboarding'} />
       return path === '/login' ? <LoginPage /> : path === '/signup' ? <SignupPage /> : <ForgotPage />
     case '/onboarding':
       if (!user) return <Redirect to="/signup" />
       if (user.onboarded) return <Redirect to="/app" />
       return <Onboarding />
     case '/app':
-      if (!user) return <Redirect to="/login?next=/app" />
+      if (!user) return <GuestEntry />
       if (!user.onboarded) return <Redirect to="/onboarding" />
       return <Terminal />
     default:

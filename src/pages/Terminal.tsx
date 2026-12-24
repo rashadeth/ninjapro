@@ -15,12 +15,15 @@ import { useEffect, useRef, useState } from 'react'
 import AccountTabs from '../components/AccountTabs'
 import { ConfirmOrderDialog, HelpDialog, SettingsDialog } from '../components/Dialogs'
 import DomLadder from '../components/DomLadder'
+import DepositFlow from '../components/DepositFlow'
+import OrderFlow from '../components/OrderFlow'
 import OrderTicket from '../components/OrderTicket'
 import PriceChart from '../components/PriceChart'
 import Toasts from '../components/Toasts'
 import TopBar from '../components/TopBar'
 import Watchlist from '../components/Watchlist'
 import { submitOrder } from '../lib/confirm'
+import { openOrderFlow } from '../lib/orderFlow'
 import { t } from '../lib/i18n'
 import { INDICATORS, type IndicatorId } from '../lib/indicators'
 import { BY_SYMBOL, fmtChange, fmtPrice, inst } from '../lib/instruments'
@@ -162,15 +165,15 @@ export default function Terminal() {
           </div>
 
           <div className="mobile-trade-bar">
-            <button className="btn-sell" onClick={() => quickMarket(false)}>
-              {t('Sell market')}<small>{q ? fmtPrice(symbol, q.bid) : ''}</small>
+            <button className="btn-sell" onClick={() => openOrderFlow({ symbol, side: 'sell' })}>
+              {t('Sell')}<small>{q ? fmtPrice(symbol, q.bid) : ''}</small>
             </button>
             <button className="btn-ticket" onClick={() => setSheetOpen(true)}>
               {t('Order ticket')}
               <small>{qtyFor(symbol)} × {spec.root}</small>
             </button>
-            <button className="btn-buy" onClick={() => quickMarket(true)}>
-              {t('Buy market')}<small>{q ? fmtPrice(symbol, q.ask) : ''}</small>
+            <button className="btn-buy" onClick={() => openOrderFlow({ symbol, side: 'buy' })}>
+              {t('Buy')}<small>{q ? fmtPrice(symbol, q.ask) : ''}</small>
             </button>
           </div>
 
@@ -207,6 +210,8 @@ export default function Terminal() {
       {settings && <SettingsDialog initial={settings} onClose={() => setSettings(null)} />}
       {help && <HelpDialog onClose={() => setHelp(false)} />}
       <ConfirmOrderDialog />
+      <OrderFlow />
+      <DepositFlow />
       <Toasts />
     </div>
   )

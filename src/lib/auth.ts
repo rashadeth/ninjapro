@@ -143,7 +143,8 @@ let inflight: { id: string; p: Promise<User> } | null = null
 function applyUser(au: AuthUser | null): Promise<User | null> {
   if (!au) {
     inflight = null
-    authStore.set({ user: null, ready: true })
+    const cur = authStore.get().user
+    authStore.set({ user: isGuest(cur) ? cur : null, ready: true }) // no Supabase session doesn't end a guest visit
     return Promise.resolve(null)
   }
   if (inflight?.id === au.id) return inflight.p
@@ -245,9 +246,14 @@ export async function updatePassword(password: string) {
 /** Updates the profile right away in the app, then saves it to the server. */
 export function updateUser(patch: Partial<Omit<User, 'id' | 'email' | 'createdAt' | 'provider'>>) {
   const cur = authStore.get().user
-  if (!cur || !supabase) return
+  if (!cur || (!supabase && !isGuest(cur))) return
   const next: User = { ...cur, ...patch, prefs: { ...cur.prefs, ...patch.prefs } }
   authStore.set({ user: next, ready: true })
+  if (isGuest(cur)) {
+    localStorage.setItem(guestKey, JSON.stringify(next))
+    return
+  }
+  if (!supabase) return
   localStorage.setItem(cacheKey(cur.id), JSON.stringify(next))
 
   const row: Record<string, unknown> = {}
@@ -274,6 +280,12 @@ export function updateUser(patch: Partial<Omit<User, 'id' | 'email' | 'createdAt
 export async function deleteAccount() {
   const cur = authStore.get().user
   if (!cur) return
+  if (isGuest(cur)) {
+    forgetSim(cur.id)
+    localStorage.removeItem(guestKey)
+    authStore.set({ user: null, ready: true })
+    return
+  }
   const { error } = await client().rpc('delete_my_account')
   if (error) {
     console.error('Could not delete account', error)
@@ -284,4 +296,37 @@ export async function deleteAccount() {
   inflight = null
   authStore.set({ user: null, ready: true })
   await supabase?.auth.signOut({ scope: 'local' })
+}
+
+// ---- Guest ---------------------------------------------------------------------------
+// Prototype: open the platform straight away on a practice account, no sign-up. The guest
+// lives only in this browser: it has no Supabase account, and its profile and sim account
+// are kept in localStorage. Signing up or logging in replaces it with a real account.
+
+export const GUEST_ID = 'guest'
+export const isGuest = (u: User | null | undefined) => u?.id === GUEST_ID
+const guestKey = `${STORAGE_PREFIX}-guest`
+
+export function startGuest() {
+  if (authStore.get().user) return
+  let user: User | null = null
+  try {
+    user = JSON.parse(localStorage.getItem(guestKey) ?? 'null') as User | null
+  } catch {
+    // corrupt data: start a new guest
+  }
+  if (!isGuest(user)) {
+    user = {
+      id: GUEST_ID,
+      name: 'Guest trader',
+      email: '',
+      createdAt: Date.now(),
+      onboarded: true,
+      experience: 'some',
+      startingCash: 50_000,
+      prefs: { confirmOrders: false },
+    }
+    localStorage.setItem(guestKey, JSON.stringify(user))
+  }
+  authStore.set({ user, ready: true })
 }

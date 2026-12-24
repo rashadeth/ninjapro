@@ -103,7 +103,8 @@ const fresh = (startingCash = 50_000, dailyLossLimit = 0): SimState => ({
 // this browser has changes the server hasn't received yet.
 
 export const sim = createStore<SimState>(fresh())
-let account: { userId: string; key: string } | null = null
+/** `local`: kept in this browser only (the guest account), never sent to Supabase. */
+let account: { userId: string; key: string; local?: boolean } | null = null
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 const simKey = (userId: string) => `${STORAGE_PREFIX}-sim-${userId}`
 const dirtyKey = (key: string) => `${key}-dirty`
@@ -111,6 +112,7 @@ const dirtyKey = (key: string) => `${key}-dirty`
 sim.subscribe(() => {
   if (!account) return
   localStorage.setItem(account.key, JSON.stringify(sim.get()))
+  if (account.local) return
   localStorage.setItem(dirtyKey(account.key), '1')
   scheduleSave(1500)
 })
@@ -124,7 +126,7 @@ function scheduleSave(ms: number) {
 export async function flushSim() {
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = null
-  if (!account || !supabase) return
+  if (!account || account.local || !supabase) return
   const { userId, key } = account
   if (localStorage.getItem(dirtyKey(key)) !== '1') return
   const state = sim.get()
@@ -141,8 +143,9 @@ export async function flushSim() {
 if (typeof document !== 'undefined')
   document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && void flushSim())
 
-/** Open the signed-in user's sim account (creating it with `startingCash` if new). */
-export function loadAccount(userId: string, startingCash: number) {
+/** Open the signed-in user's sim account (creating it with `startingCash` if new).
+ *  `local`: keep it in this browser only (the guest account). */
+export function loadAccount(userId: string, startingCash: number, local = false) {
   void flushSim() // the previous account's pending changes
   account = null
   const key = simKey(userId)
@@ -154,8 +157,8 @@ export function loadAccount(userId: string, startingCash: number) {
     // corrupt data: start fresh
   }
   sim.set(rollDay(state))
-  account = { userId, key }
-  if (!supabase) return
+  account = { userId, key, local }
+  if (local || !supabase) return
 
   void supabase
     .from('sim_accounts')
@@ -578,3 +581,10 @@ export function resetAccount(startingCash?: number) {
 
 export const useSim = () => useStore(sim, (s) => s)
 export const useToasts = () => useStore(toasts, (t) => t)
+
+/** Add money to the sim account. Counts as funding, not profit, so P&L is unchanged. */
+export function deposit(amount: number) {
+  const a = Math.round(amount * 100) / 100
+  if (!(a > 0)) return
+  sim.set((s) => ({ ...s, cash: s.cash + a, startingCash: s.startingCash + a }))
+}

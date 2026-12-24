@@ -1,3 +1,5 @@
+import { AddCircleRegular as AddIcon } from '@mingcute/react/core-regular'
+import { openDeposit } from '../lib/depositFlow'
 import { useState } from 'react'
 import { fmtPrice, inst } from '../lib/instruments'
 import { formatUsd } from '../lib/market'
@@ -160,6 +162,27 @@ export default function AccountTabs({ onSelect, onOpenSettings }: { onSelect: (s
           ))}
 
         {tab === 'account' && (
+          <>
+          <div className="account-hero">
+            <div className="account-hero-main">
+              <span className="account-hero-label">{t('Account value')} · Sim101</span>
+              <b className="account-hero-value">{formatUsd(sum.equity)}</b>
+              <div className="account-hero-pnl">
+                <span className="pnl-pair">
+                  <span className={sum.dayPnl > 0 ? 'up' : sum.dayPnl < 0 ? 'down' : 'muted'}>{formatUsd(sum.dayPnl, true)} ({pct(sum.dayPnl, sum.equity - sum.dayPnl)})</span>
+                  <span className="muted">{t('Today')}</span>
+                </span>
+                <span className="pnl-pair">
+                  <span className={sum.totalPnl > 0 ? 'up' : sum.totalPnl < 0 ? 'down' : 'muted'}>{formatUsd(sum.totalPnl, true)} ({pct(sum.totalPnl, sum.startingCash)})</span>
+                  <span className="muted">{t('All time')}</span>
+                </span>
+              </div>
+              <span className="account-hero-sub">{t('Buying power {amount}', { amount: formatUsd(Math.max(0, sum.excess)) })}</span>
+            </div>
+            <button className="btn-primary account-deposit" onClick={openDeposit}>
+              <AddIcon size={18} /> {t('Deposit')}
+            </button>
+          </div>
           <div className="account-grid">
             <Stat label="Net liquidation" value={formatUsd(sum.equity)} />
             <Stat label="Today's P&L" value={formatUsd(sum.dayPnl, true)} tone={sum.dayPnl} />
@@ -181,11 +204,14 @@ export default function AccountTabs({ onSelect, onOpenSettings }: { onSelect: (s
               <button className="ghost" onClick={onOpenSettings}>{t('Risk & account settings')}</button>
             </div>
           </div>
+          </>
         )}
       </div>
     </section>
   )
 }
+
+const pct = (v: number, base: number) => `${v >= 0 ? '+' : '−'}${base ? Math.abs((v / base) * 100).toFixed(2) : '0.00'}%`
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: number }) {
   return (

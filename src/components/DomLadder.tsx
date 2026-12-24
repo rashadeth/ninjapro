@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { submitOrder } from '../lib/confirm'
+import { openOrderFlow } from '../lib/orderFlow'
 import { marketData } from '../lib/feed'
 import { fmtPrice, inst, toTick } from '../lib/instruments'
 import { formatUsd, type Book } from '../lib/market'
@@ -137,8 +138,8 @@ export default function DomLadder({ symbol }: { symbol: string }) {
         })}
       </div>
       <div className="dom-foot">
-        <button className="btn-buy" onClick={() => submitOrder({ symbol, side: 'buy', type: 'market', qty, bracket: currentBracket() })}>
-          {tr('Buy market')}
+        <button className="btn-buy" onClick={() => openOrderFlow({ symbol, side: 'buy' })}>
+          {tr('Buy')}
         </button>
         <button
           className={`dom-pnl ${pos?.qty ? (pnl >= 0 ? 'up' : 'down') : 'muted'}`}
@@ -156,8 +157,8 @@ export default function DomLadder({ symbol }: { symbol: string }) {
             </>
           )}
         </button>
-        <button className="btn-sell" onClick={() => submitOrder({ symbol, side: 'sell', type: 'market', qty, bracket: currentBracket() })}>
-          {tr('Sell market')}
+        <button className="btn-sell" onClick={() => openOrderFlow({ symbol, side: 'sell' })}>
+          {tr('Sell')}
         </button>
       </div>
       <button className="dom-center" onClick={() => q && setCenter(toTick(symbol, q.last))}>{tr('Centre')}</button>
