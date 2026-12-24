@@ -16,7 +16,7 @@ import Logo from '../components/Logo'
 import MiniChart from '../components/MiniChart'
 import LoopVideo from '../components/LoopVideo'
 import LanguageMenu from '../components/LanguageMenu'
-import { useUser } from '../lib/auth'
+import { isGuest, useUser } from '../lib/auth'
 import { t } from '../lib/i18n'
 import { BRAND } from '../lib/brand'
 import { CATEGORIES, INSTRUMENTS, fmtChange, fmtPrice, type Category } from '../lib/instruments'
@@ -45,10 +45,12 @@ const FAQ = [
 export default function Landing() {
   const quotes = useQuotes()
   const source = useFeedSource()
-  const user = useUser()
+  const signedIn = useUser()
+  const user = isGuest(signedIn) ? null : signedIn // a guest has no account yet, so offers sign-up like a visitor
   const [nav, setNav] = useState(false)
   const [cat, setCat] = useState<Category>('Equity Index')
-  const cta = user && !user.onboarded ? '/onboarding' : '/app'
+  // "Start free" goes to sign-up first; signed-in users go straight to the platform.
+  const cta = !user ? '/signup' : !user.onboarded ? '/onboarding' : '/app'
   const ctaLabel = user ? t('Open platform') : t('Start free on sim')
 
   return (
@@ -68,7 +70,7 @@ export default function Landing() {
             ) : (
               <>
                 <Link to="/login" className="l-login">{t('Log in')}</Link>
-                <Link to="/app" className="btn-primary sm">{t('Start free')}</Link>
+                <Link to="/signup" className="btn-primary sm">{t('Start free')}</Link>
               </>
             )}
           </nav>
