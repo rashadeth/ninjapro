@@ -39,3 +39,6 @@ design/illustrations-raw/
 # Firebase
 .firebase/
 firebase-debug.log
+
+# Cloudflare Wrangler cache
+.wrangler/
