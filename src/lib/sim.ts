@@ -1,12 +1,13 @@
 // Simulated futures account (the "Sim" account): orders, fills, positions, P&L,
 // day-trading margin, per-contract commissions, OCO brackets, trailing / breakeven
-// stops and a daily loss limit. Runs in the browser; saved per user in localStorage.
+// stops and a daily loss limit. Runs in the browser; saved per user to Supabase (cached in localStorage).
 import { t } from './i18n'
 import { STORAGE_PREFIX } from './brand'
 import { fmtPrice, inst, toTick, tradingDay } from './instruments'
 import type { Quote } from './market'
 import { onQuote, quote } from './prices'
 import { createStore, useStore } from './store'
+import { supabase } from './supabase'
 
 export type Side = 'buy' | 'sell'
 export type OrderType = 'market' | 'limit' | 'stop'
@@ -96,16 +97,55 @@ const fresh = (startingCash = 50_000, dailyLossLimit = 0): SimState => ({
   dailyLossLimit,
 })
 
+// ---- Saving ----------------------------------------------------------------
+// Every change is written to localStorage at once (and marked "dirty"), then saved to the
+// user's row in Supabase `sim_accounts` a moment later. On load, the server copy wins unless
+// this browser has changes the server hasn't received yet.
+
 export const sim = createStore<SimState>(fresh())
-let storageKey: string | null = null
+let account: { userId: string; key: string } | null = null
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+const simKey = (userId: string) => `${STORAGE_PREFIX}-sim-${userId}`
+const dirtyKey = (key: string) => `${key}-dirty`
+
 sim.subscribe(() => {
-  if (storageKey) localStorage.setItem(storageKey, JSON.stringify(sim.get()))
+  if (!account) return
+  localStorage.setItem(account.key, JSON.stringify(sim.get()))
+  localStorage.setItem(dirtyKey(account.key), '1')
+  scheduleSave(1500)
 })
+
+function scheduleSave(ms: number) {
+  if (saveTimer) clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => void flushSim(), ms)
+}
+
+/** Saves unsaved sim changes to the server now. Never throws; a failed save retries later. */
+export async function flushSim() {
+  if (saveTimer) clearTimeout(saveTimer)
+  saveTimer = null
+  if (!account || !supabase) return
+  const { userId, key } = account
+  if (localStorage.getItem(dirtyKey(key)) !== '1') return
+  const state = sim.get()
+  const { error } = await supabase.from('sim_accounts').upsert({ user_id: userId, state })
+  if (error) {
+    console.warn('Sim account not saved yet', error)
+    if (account?.key === key) scheduleSave(15_000)
+    return
+  }
+  // Clean only if nothing changed while the request was out.
+  if (localStorage.getItem(key) === JSON.stringify(state)) localStorage.removeItem(dirtyKey(key))
+}
+
+if (typeof document !== 'undefined')
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && void flushSim())
 
 /** Open the signed-in user's sim account (creating it with `startingCash` if new). */
 export function loadAccount(userId: string, startingCash: number) {
-  storageKey = null
-  const key = `${STORAGE_PREFIX}-sim-${userId}`
+  void flushSim() // the previous account's pending changes
+  account = null
+  const key = simKey(userId)
   let state = fresh(startingCash)
   try {
     const raw = localStorage.getItem(key)
@@ -113,13 +153,42 @@ export function loadAccount(userId: string, startingCash: number) {
   } catch {
     // corrupt data: start fresh
   }
-  storageKey = key
   sim.set(rollDay(state))
+  account = { userId, key }
+  if (!supabase) return
+
+  void supabase
+    .from('sim_accounts')
+    .select('state')
+    .eq('user_id', userId)
+    .maybeSingle<{ state: Partial<SimState> }>()
+    .then(({ data, error }) => {
+      if (account?.key !== key || error) return // switched account, or offline: keep the local copy
+      if (localStorage.getItem(dirtyKey(key)) === '1' || !data) {
+        // Local changes the server hasn't seen (or no server copy yet): send ours.
+        localStorage.setItem(dirtyKey(key), '1')
+        void flushSim()
+        return
+      }
+      account = null
+      sim.set(rollDay({ ...fresh(startingCash), ...data.state }))
+      localStorage.setItem(key, JSON.stringify(sim.get()))
+      account = { userId, key }
+    })
 }
 
 export function unloadAccount() {
-  storageKey = null
+  void flushSim()
+  account = null
   sim.set(fresh())
+}
+
+/** Drops this browser's copy of a user's sim account (after the account is deleted). */
+export function forgetSim(userId: string) {
+  const key = simKey(userId)
+  if (account?.key === key) account = null
+  localStorage.removeItem(key)
+  localStorage.removeItem(dirtyKey(key))
 }
 
 export const toasts = createStore<Toast[]>([])
@@ -370,7 +439,7 @@ function matchOrders(q: Quote) {
 
 function checkLossLimit() {
   const s = sim.get()
-  if (!storageKey || !s.dailyLossLimit || s.lockedDay === tradingDay()) return
+  if (!account || !s.dailyLossLimit || s.lockedDay === tradingDay()) return
   const sum = accountSummary(s)
   if (sum.dayPnl > -s.dailyLossLimit) return
   sim.set((st) => ({ ...st, lockedDay: tradingDay() }))
@@ -379,7 +448,7 @@ function checkLossLimit() {
 }
 
 onQuote((q) => {
-  if (!storageKey) return
+  if (!account) return
   if (sim.get().day !== tradingDay()) sim.set(rollDay)
   matchOrders(q)
   checkLossLimit()

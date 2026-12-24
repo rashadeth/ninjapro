@@ -11,7 +11,7 @@ import { fmtPrice, inst } from '../lib/instruments'
 import { formatUsd } from '../lib/market'
 import { quote } from '../lib/prices'
 import { navigate } from '../lib/router'
-import { resetAccount, setDailyLossLimit, unloadAccount, useSim } from '../lib/sim'
+import { notify, resetAccount, setDailyLossLimit, useSim } from '../lib/sim'
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   useEffect(() => {
@@ -220,16 +220,19 @@ export function SettingsDialog({ initial, onClose }: { initial: SettingsTab; onC
               </div>
               <div className="setting-row col danger-zone">
                 <b>{t('Delete account')}</b>
-                <p>{t('Permanently removes your profile and sim account from this browser. This can’t be undone.')}</p>
+                <p>{t('Permanently deletes your account, profile and sim account. This can’t be undone.')}</p>
                 <div className="inline-form">
                   <input placeholder={t('Type "delete" to confirm')} value={deleteText} onChange={(e) => setDeleteText(e.target.value)} />
                   <button
                     className="btn-danger sm"
                     disabled={!['delete', t('delete').toLowerCase()].includes(deleteText.trim().toLowerCase())}
-                    onClick={() => {
-                      unloadAccount()
-                      deleteAccount()
-                      navigate('/')
+                    onClick={async () => {
+                      try {
+                        await deleteAccount()
+                        navigate('/')
+                      } catch (e) {
+                        notify(e instanceof Error ? t(e.message) : t('Something went wrong'), 'error')
+                      }
                     }}
                   >
                     {t('Delete account')}

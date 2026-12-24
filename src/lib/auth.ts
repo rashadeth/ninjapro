@@ -1,12 +1,14 @@
-// Accounts and sessions.
+// Accounts and sessions, backed by Supabase Auth (see ./supabase.ts and supabase/migrations).
 //
-// PROTOTYPE ONLY: users live in this browser's localStorage. Passwords are salted and
-// hashed (PBKDF2) so they are never stored in plain text, but this is not real security:
-// before launch, replace this file with a real auth backend (e.g. Supabase Auth, Clerk,
-// Auth0) that verifies email and stores accounts on a server. The rest of the app only
-// uses the functions exported here, so swapping is contained.
+// Supabase holds the login (email + password or Google) and sends the confirmation and
+// password-reset emails; the `profiles` table holds everything else about the user. The rest
+// of the app only uses the functions exported here.
+import type { AuthError as SupabaseAuthError, User as AuthUser } from '@supabase/supabase-js'
 import { STORAGE_PREFIX } from './brand'
+import { t } from './i18n'
+import { flushSim, forgetSim, notify } from './sim'
 import { createStore, useStore } from './store'
+import { setRemember, supabase } from './supabase'
 
 export type Experience = 'new' | 'some' | 'active'
 
@@ -29,30 +31,22 @@ export type User = {
   prefs: Prefs
 }
 
-type StoredUser = User & { salt: string; hash: string }
-
-const USERS_KEY = `${STORAGE_PREFIX}-users`
-const SESSION_KEY = `${STORAGE_PREFIX}-session`
-
-const readUsers = (): Record<string, StoredUser> => {
-  try {
-    return JSON.parse(localStorage.getItem(USERS_KEY) ?? '{}')
-  } catch {
-    return {}
-  }
-}
-const writeUsers = (u: Record<string, StoredUser>) => localStorage.setItem(USERS_KEY, JSON.stringify(u))
-
-const publicUser = ({ salt: _s, hash: _h, ...u }: StoredUser): User => u
-
-function currentSession(): User | null {
-  const email = localStorage.getItem(SESSION_KEY) ?? sessionStorage.getItem(SESSION_KEY)
-  const u = email ? readUsers()[email] : undefined
-  return u ? publicUser(u) : null
+type ProfileRow = {
+  id: string
+  name: string
+  avatar: string | null
+  picture: string | null
+  onboarded: boolean
+  experience: Experience | null
+  starting_cash: number
+  prefs: Partial<Prefs> | null
+  created_at: string
 }
 
-export const authStore = createStore<{ user: User | null }>({ user: currentSession() })
+/** `ready` turns true once the saved session (if any) has been checked and its profile loaded. */
+export const authStore = createStore<{ user: User | null; ready: boolean }>({ user: null, ready: !supabase })
 export const useUser = () => useStore(authStore, (s) => s.user)
+export const useAuthReady = () => useStore(authStore, (s) => s.ready)
 
 const normEmail = (e: string) => e.trim().toLowerCase()
 export const validEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e.trim())
@@ -67,25 +61,6 @@ export function passwordStrength(p: string) {
   return { score, label: ['Too short', 'Weak', 'Fair', 'Good', 'Strong'][score] }
 }
 
-const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
-
-async function hashPassword(password: string, salt: string) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits'])
-  const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 150_000 },
-    key,
-    256,
-  )
-  return hex(bits)
-}
-
-function startSession(email: string, remember: boolean) {
-  localStorage.removeItem(SESSION_KEY)
-  sessionStorage.removeItem(SESSION_KEY)
-  ;(remember ? localStorage : sessionStorage).setItem(SESSION_KEY, email)
-  authStore.set({ user: currentSession() })
-}
-
 export class AuthError extends Error {
   field?: 'name' | 'email' | 'password'
   constructor(message: string, field?: AuthError['field']) {
@@ -94,96 +69,219 @@ export class AuthError extends Error {
   }
 }
 
-export async function signUp(input: { name: string; email: string; password: string }) {
+function client() {
+  if (!supabase) throw new AuthError('Sign-in isn’t set up yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable it.')
+  return supabase
+}
+
+/** Turns a Supabase error into a message the forms can show (and translate). */
+function friendly(e: SupabaseAuthError | Error): AuthError {
+  const code = 'code' in e ? (e.code as string | undefined) : undefined
+  const msg = e.message ?? ''
+  if (code === 'invalid_credentials' || /invalid login credentials/i.test(msg)) return new AuthError('Incorrect email or password')
+  if (code === 'email_not_confirmed') return new AuthError('Confirm your email first: open the link we sent you, then log in.')
+  if (code === 'user_already_exists' || code === 'email_exists')
+    return new AuthError('An account with this email already exists. Log in instead.', 'email')
+  if (code === 'weak_password')
+    return new AuthError('Use at least 8 characters with a mix of letters, numbers or symbols', 'password')
+  if (code === 'email_address_invalid') return new AuthError('Enter a valid email address', 'email')
+  if (code === 'same_password') return new AuthError('Choose a password you haven’t used for this account', 'password')
+  if (code?.startsWith('over_') || e.name === 'AuthApiError' && /rate limit/i.test(msg))
+    return new AuthError('Too many attempts. Wait a minute and try again.')
+  if (e.name === 'AuthRetryableFetchError' || e instanceof TypeError)
+    return new AuthError('Couldn’t reach the server. Check your connection and try again.')
+  return new AuthError('Something went wrong. Please try again.')
+}
+
+// ---- Profile loading ----------------------------------------------------------
+
+const cacheKey = (id: string) => `${STORAGE_PREFIX}-profile-${id}`
+
+function toUser(row: ProfileRow, au: AuthUser): User {
+  return {
+    id: row.id,
+    name: row.name,
+    email: au.email ?? '',
+    provider: au.app_metadata?.provider === 'google' ? 'google' : 'password',
+    picture: row.picture ?? undefined,
+    avatar: row.avatar ?? undefined,
+    createdAt: Date.parse(row.created_at),
+    onboarded: row.onboarded,
+    experience: row.experience ?? undefined,
+    startingCash: row.starting_cash,
+    prefs: { confirmOrders: false, ...row.prefs },
+  }
+}
+
+async function fetchProfile(au: AuthUser): Promise<User> {
+  const sb = client()
+  let { data, error } = await sb.from('profiles').select('*').eq('id', au.id).maybeSingle<ProfileRow>()
+  if (!data && !error) {
+    // No row: the user predates the sign-up trigger. Create it now.
+    const meta = au.user_metadata ?? {}
+    ;({ data, error } = await sb
+      .from('profiles')
+      .insert({ id: au.id, name: (meta.name || meta.full_name || au.email?.split('@')[0] || '').slice(0, 100), picture: meta.avatar_url ?? null })
+      .select()
+      .single<ProfileRow>())
+  }
+  if (data) {
+    const user = toUser(data, au)
+    localStorage.setItem(cacheKey(au.id), JSON.stringify(user))
+    return user
+  }
+  // Offline or the server is down: fall back to the last copy this browser saw.
+  const cached = localStorage.getItem(cacheKey(au.id))
+  if (cached) return JSON.parse(cached) as User
+  console.error('Could not load profile', error)
+  throw new AuthError('Couldn’t load your account. Check your connection and try again.')
+}
+
+let inflight: { id: string; p: Promise<User> } | null = null
+
+/** Load the profile for this auth user into authStore (deduplicated per user). */
+function applyUser(au: AuthUser | null): Promise<User | null> {
+  if (!au) {
+    inflight = null
+    authStore.set({ user: null, ready: true })
+    return Promise.resolve(null)
+  }
+  if (inflight?.id === au.id) return inflight.p
+  const p: Promise<User> = fetchProfile(au).then(
+    (user) => {
+      if (inflight?.p === p) authStore.set({ user, ready: true })
+      return user
+    },
+    (e) => {
+      if (inflight?.p === p) {
+        inflight = null
+        authStore.set({ user: null, ready: true })
+      }
+      throw e
+    },
+  )
+  inflight = { id: au.id, p }
+  return p
+}
+
+if (supabase) {
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'TOKEN_REFRESHED') return
+    // Supabase advises against awaiting its own calls inside this callback.
+    setTimeout(() => void applyUser(session?.user ?? null).catch(() => {}), 0)
+  })
+}
+
+// ---- Sign up, log in, log out ---------------------------------------------------
+
+/** Creates the account. `confirmEmail` is true when Supabase wants the address confirmed first. */
+export async function signUp(input: { name: string; email: string; password: string }): Promise<{ confirmEmail: boolean }> {
   const email = normEmail(input.email)
   if (!input.name.trim()) throw new AuthError('Enter your name', 'name')
   if (!validEmail(email)) throw new AuthError('Enter a valid email address', 'email')
   if (passwordStrength(input.password).score < 2)
     throw new AuthError('Use at least 8 characters with a mix of letters, numbers or symbols', 'password')
-  const users = readUsers()
-  if (users[email]) throw new AuthError('An account with this email already exists. Log in instead.', 'email')
-
-  const salt = hex(crypto.getRandomValues(new Uint8Array(16)).buffer)
-  users[email] = {
-    id: hex(crypto.getRandomValues(new Uint8Array(8)).buffer),
-    name: input.name.trim(),
+  const sb = client()
+  setRemember(true)
+  const { data, error } = await sb.auth.signUp({
     email,
-    createdAt: Date.now(),
-    onboarded: false,
-    startingCash: 100_000,
-    prefs: { confirmOrders: false },
-    salt,
-    hash: await hashPassword(input.password, salt),
-  }
-  writeUsers(users)
-  startSession(email, true)
+    password: input.password,
+    options: { data: { name: input.name.trim() }, emailRedirectTo: `${location.origin}/login` },
+  })
+  if (error) throw friendly(error)
+  // With email confirmation on, an existing address comes back as a user with no identities.
+  if (data.user && data.user.identities?.length === 0)
+    throw new AuthError('An account with this email already exists. Log in instead.', 'email')
+  if (!data.session) return { confirmEmail: true }
+  await applyUser(data.session.user)
+  return { confirmEmail: false }
 }
 
 export async function logIn(input: { email: string; password: string; remember: boolean }) {
-  const email = normEmail(input.email)
-  const u = readUsers()[email]
-  // Same message either way, so the form does not reveal which emails have accounts.
-  if (!u || !u.hash || (await hashPassword(input.password, u.salt)) !== u.hash)
-    throw new AuthError('Incorrect email or password')
-  startSession(email, input.remember)
+  const sb = client()
+  setRemember(input.remember)
+  const { data, error } = await sb.auth.signInWithPassword({ email: normEmail(input.email), password: input.password })
+  if (error) throw friendly(error)
+  return (await applyUser(data.user))!
 }
 
-/** Sign in or sign up with a verified Google profile (see ./google.ts). */
-export function signInWithGoogle(p: { sub: string; email: string; name: string; picture?: string }) {
-  const email = normEmail(p.email)
-  const users = readUsers()
-  if (!users[email]) {
-    users[email] = {
-      id: hex(crypto.getRandomValues(new Uint8Array(8)).buffer),
-      name: p.name,
-      email,
-      provider: 'google',
-      picture: p.picture,
-      createdAt: Date.now(),
-      onboarded: false,
-      startingCash: 100_000,
-      prefs: { confirmOrders: false },
-      // No password: this account signs in through Google only (until a password is set).
-      salt: '',
-      hash: '',
-    }
-    writeUsers(users)
-  } else if (p.picture && users[email].picture !== p.picture) {
-    // Keep the Google photo current; a chosen cartoon still takes priority.
-    users[email].picture = p.picture
-    writeUsers(users)
-  }
-  startSession(email, true)
-  return authStore.get().user!
+/** Sends the browser to Google; it comes back to /login signed in (or with an error). */
+export async function signInWithGoogle(next?: string | null) {
+  const sb = client()
+  setRemember(true)
+  const back = `${location.origin}/login${next ? `?next=${encodeURIComponent(next)}` : ''}`
+  const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: back } })
+  if (error) throw friendly(error)
 }
 
-export function logOut() {
-  localStorage.removeItem(SESSION_KEY)
-  sessionStorage.removeItem(SESSION_KEY)
-  authStore.set({ user: null })
+export async function logOut() {
+  const saving = flushSim() // save the sim account while the session is still valid
+  inflight = null
+  authStore.set({ user: null, ready: true })
+  await saving
+  await supabase?.auth.signOut()
 }
 
-/** Prototype: no email is sent. A real backend would email a one-time reset link. */
+// ---- Passwords ----------------------------------------------------------------------
+
+/** Emails a link to /reset, where the user picks a new password. */
 export async function requestPasswordReset(email: string) {
   if (!validEmail(email)) throw new AuthError('Enter a valid email address', 'email')
-  await new Promise((r) => setTimeout(r, 600))
+  const { error } = await client().auth.resetPasswordForEmail(normEmail(email), { redirectTo: `${location.origin}/reset` })
+  // Rate limits aside, report success either way so the form doesn't reveal which emails have accounts.
+  if (error && (error.code?.startsWith('over_') || error.name === 'AuthRetryableFetchError')) throw friendly(error)
 }
 
-export function updateUser(patch: Partial<Omit<User, 'id' | 'email' | 'createdAt'>>) {
-  const cur = authStore.get().user
-  if (!cur) return
-  const users = readUsers()
-  users[cur.email] = { ...users[cur.email], ...patch, prefs: { ...users[cur.email].prefs, ...patch.prefs } }
-  writeUsers(users)
-  authStore.set({ user: publicUser(users[cur.email]) })
+/** Sets a new password for the signed-in user (after following a reset link). */
+export async function updatePassword(password: string) {
+  if (passwordStrength(password).score < 2)
+    throw new AuthError('Use at least 8 characters with a mix of letters, numbers or symbols', 'password')
+  const { error } = await client().auth.updateUser({ password })
+  if (error) throw friendly(error)
 }
 
-export function deleteAccount() {
+// ---- Profile -------------------------------------------------------------------------
+
+/** Updates the profile right away in the app, then saves it to the server. */
+export function updateUser(patch: Partial<Omit<User, 'id' | 'email' | 'createdAt' | 'provider'>>) {
+  const cur = authStore.get().user
+  if (!cur || !supabase) return
+  const next: User = { ...cur, ...patch, prefs: { ...cur.prefs, ...patch.prefs } }
+  authStore.set({ user: next, ready: true })
+  localStorage.setItem(cacheKey(cur.id), JSON.stringify(next))
+
+  const row: Record<string, unknown> = {}
+  if ('name' in patch) row.name = next.name
+  if ('avatar' in patch) row.avatar = next.avatar ?? null
+  if ('picture' in patch) row.picture = next.picture ?? null
+  if ('onboarded' in patch) row.onboarded = next.onboarded
+  if ('experience' in patch) row.experience = next.experience ?? null
+  if ('startingCash' in patch) row.starting_cash = next.startingCash
+  if ('prefs' in patch) row.prefs = next.prefs
+  void supabase
+    .from('profiles')
+    .update(row)
+    .eq('id', cur.id)
+    .then(({ error }) => {
+      if (error) {
+        console.error('Could not save profile', error)
+        notify(t('Couldn’t save your changes. Check your connection and try again.'), 'error')
+      }
+    })
+}
+
+/** Permanently deletes the account on the server (profile and sim account cascade). */
+export async function deleteAccount() {
   const cur = authStore.get().user
   if (!cur) return
-  const users = readUsers()
-  delete users[cur.email]
-  writeUsers(users)
-  localStorage.removeItem(`${STORAGE_PREFIX}-sim-${cur.id}`)
-  logOut()
+  const { error } = await client().rpc('delete_my_account')
+  if (error) {
+    console.error('Could not delete account', error)
+    throw new AuthError('Couldn’t delete your account. Check your connection and try again.')
+  }
+  forgetSim(cur.id)
+  localStorage.removeItem(cacheKey(cur.id))
+  inflight = null
+  authStore.set({ user: null, ready: true })
+  await supabase?.auth.signOut({ scope: 'local' })
 }

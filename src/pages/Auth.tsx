@@ -11,9 +11,8 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import LanguageMenu from '../components/LanguageMenu'
 import Logo from '../components/Logo'
 import MiniChart from '../components/MiniChart'
-import { AuthError, logIn, passwordStrength, requestPasswordReset, signInWithGoogle, signUp, validEmail } from '../lib/auth'
+import { AuthError, logIn, passwordStrength, requestPasswordReset, signInWithGoogle, signUp, updatePassword, useUser, validEmail } from '../lib/auth'
 import { BRAND } from '../lib/brand'
-import { googleSignIn } from '../lib/google'
 import { t } from '../lib/i18n'
 import { Link, navigate, queryParam } from '../lib/router'
 
@@ -60,15 +59,10 @@ function GoogleButton({ onError }: { onError: (msg: string) => void }) {
     onError('')
     setBusy(true)
     try {
-      const user = signInWithGoogle(await googleSignIn())
-      const next = queryParam('next')
-      navigate(!user.onboarded ? '/onboarding' : next?.startsWith('/') ? next : '/app', { replace: true })
+      // Leaves for Google's sign-in page; Google sends the browser back to /login signed in.
+      await signInWithGoogle(queryParam('next'))
     } catch (e) {
-      const msg = e instanceof Error ? e.message : ''
-      if (msg === 'google-not-configured')
-        onError(t('Google sign-in isn’t set up yet. Add a Google OAuth client ID (VITE_GOOGLE_CLIENT_ID) to enable it.'))
-      else if (msg !== 'google-cancelled') onError(t('Google sign-in failed. Please try again.'))
-    } finally {
+      onError(e instanceof AuthError ? t(e.message) : t('Google sign-in failed. Please try again.'))
       setBusy(false)
     }
   }
@@ -157,11 +151,18 @@ const clearing =
 
 const authMessage = (e: unknown) => (e instanceof Error ? t(e.message) : t('Something went wrong'))
 
+/** Error Supabase sends back in the URL when a Google sign-in or email link fails. */
+const returnedError = () => {
+  const p = new URLSearchParams(location.search || location.hash.slice(1))
+  if (!p.get('error')) return undefined
+  return p.get('error_code') === 'otp_expired' ? t('That link has expired. Please try again.') : t('Sign-in failed. Please try again.')
+}
+
 export function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(true)
-  const [errors, setErrors] = useState<Errors>({})
+  const [errors, setErrors] = useState<Errors>(() => ({ form: returnedError() }))
   const [busy, setBusy] = useState(false)
 
   const submit = async (e: FormEvent) => {
@@ -173,9 +174,9 @@ export function LoginPage() {
     if (Object.keys(errs).length) return
     setBusy(true)
     try {
-      await logIn({ email, password, remember })
+      const user = await logIn({ email, password, remember })
       const next = queryParam('next')
-      navigate(next?.startsWith('/') ? next : '/app', { replace: true })
+      navigate(!user.onboarded ? '/onboarding' : next?.startsWith('/') && !next.startsWith('//') ? next : '/app', { replace: true })
     } catch (err) {
       setErrors({ form: authMessage(err) })
     } finally {
@@ -218,6 +219,7 @@ export function SignupPage() {
   const [terms, setTerms] = useState(false)
   const [errors, setErrors] = useState<Errors>({})
   const [busy, setBusy] = useState(false)
+  const [confirmSent, setConfirmSent] = useState(false)
   const strength = passwordStrength(password)
 
   const submit = async (e: FormEvent) => {
@@ -231,8 +233,9 @@ export function SignupPage() {
     if (Object.keys(errs).length) return
     setBusy(true)
     try {
-      await signUp({ name, email, password })
-      navigate('/onboarding', { replace: true })
+      const { confirmEmail } = await signUp({ name, email, password })
+      if (confirmEmail) setConfirmSent(true)
+      else navigate('/onboarding', { replace: true })
     } catch (err) {
       if (err instanceof AuthError && err.field) setErrors({ [err.field]: t(err.message) })
       else setErrors({ form: authMessage(err) })
@@ -240,6 +243,17 @@ export function SignupPage() {
       setBusy(false)
     }
   }
+
+  if (confirmSent)
+    return (
+      <AuthLayout title={t('Check your email')} subtitle="">
+        <div className="sent">
+          <p>{t('We sent a confirmation link to {email}. Open it to finish creating your account.', { email: email.trim() })}</p>
+          <p className="muted small">{t('No email? Check your spam folder, or sign up again in a few minutes.')}</p>
+          <Link to="/login" className="btn-primary block">{t('Back to log in')}</Link>
+        </div>
+      </AuthLayout>
+    )
 
   return (
     <AuthLayout
@@ -304,7 +318,6 @@ export function ForgotPage() {
       {sent ? (
         <div className="sent">
           <p>{t('If an account exists for {email}, a password reset link is on its way. The link expires in 30 minutes.', { email })}</p>
-          <p className="muted small">{t('Prototype note: email sending isn’t connected yet, so no message is actually sent.')}</p>
           <Link to="/login" className="btn-primary block">{t('Back to log in')}</Link>
         </div>
       ) : (
@@ -318,6 +331,59 @@ export function ForgotPage() {
           </Link>
         </form>
       )}
+    </AuthLayout>
+  )
+}
+
+/** Reached from the password-reset email: the link signs the user in, then they pick a new password. */
+export function ResetPage() {
+  const user = useUser()
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const strength = passwordStrength(password)
+
+  if (!user)
+    return (
+      <AuthLayout title={t('Reset your password')} subtitle="">
+        <div className="sent">
+          <p>{returnedError() ?? t('This reset link is invalid or has expired.')}</p>
+          <Link to="/forgot" className="btn-primary block">{t('Send a new link')}</Link>
+        </div>
+      </AuthLayout>
+    )
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setBusy(true)
+    try {
+      await updatePassword(password)
+      navigate(user.onboarded ? '/app' : '/onboarding', { replace: true })
+    } catch (err) {
+      setError(authMessage(err))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <AuthLayout title={t('Choose a new password')} subtitle={user.email}>
+      <form onSubmit={submit} noValidate>
+        <PasswordField value={password} onChange={(v) => (setPassword(v), setError(''))} error={error} autoComplete="new-password" />
+        {password && (
+          <div className={`strength s${strength.score}`}>
+            <div className="bars">
+              {[1, 2, 3, 4].map((n) => (
+                <i key={n} className={strength.score >= n ? 'on' : ''} />
+              ))}
+            </div>
+            <span>{t(strength.label)}</span>
+          </div>
+        )}
+        <button className="btn-primary block" disabled={busy || strength.score < 2} aria-busy={busy}>
+          {busy ? t('Saving…') : t('Save new password')}
+        </button>
+      </form>
     </AuthLayout>
   )
 }
